@@ -1,0 +1,26 @@
+{
+ "insideview": "0.1",
+ "id": "sieves",
+ "mode": "concept",
+ "fig": 1,
+ "theme": "house",
+ "ledger": "ledger.json",
+ "title": "Three sieves: each pass keeps fewer stones",
+ "caption": "Example data only.",
+ "camera": {"bearing": 38, "elevation": 24},
+ "parts": [
+  {"id": "base", "kind": "lathe", "z": [0, 6], "r_out": [70, 70], "material": "plate", "ground": true, "build": 0},
+  {"id": "post", "kind": "lathe", "z": [6, 150], "r_out": [5, 5], "material": "body", "build": 1, "segments": 24},
+  {"id": "sieve1", "kind": "lathe", "z": [40, 48], "r_out": [60, 60], "r_in": [5, 5], "material": "metal", "build": 2},
+  {"id": "sieve2", "kind": "lathe", "z": [85, 93], "r_out": [44, 44], "r_in": [5, 5], "material": "metal", "build": 3},
+  {"id": "sieve3", "kind": "lathe", "z": [130, 138], "r_out": [26, 26], "r_in": [5, 5], "material": "glass", "build": 4}
+ ],
+ "labels": [
+  {"part": "sieve1", "side": "left", "text": "In the tray: {found}", "at_cyl": {"r": 58, "angle": "front", "z": 44}},
+  {"part": "sieve2", "side": "right", "text": "Larger than a pea: {scored}", "at_cyl": {"r": 42, "angle": "front", "z": 89}},
+  {"part": "sieve3", "side": "left", "text": "Larger than a marble: {fit}", "at_cyl": {"r": 24, "angle": "front", "z": 134}}
+ ],
+ "readouts": [
+  {"big": "{kept_pct}", "text": "of the stones reach the last sieve."}
+ ]
+}

@@ -1,0 +1,2 @@
+# Optional: only the MP4 needs it, and a system ffmpeg (brew install ffmpeg) works instead.
+imageio-ffmpeg>=0.4

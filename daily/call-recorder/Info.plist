@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>local.call-recorder</string>
+  <key>CFBundleName</key><string>call-recorder</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>NSMicrophoneUsageDescription</key><string>Call recorder records your microphone during meetings when you use --mic.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Call recorder transcribes recordings on this Mac.</string>
+</dict>
+</plist>

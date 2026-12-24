@@ -1,0 +1,12 @@
+__pycache__/
+.DS_Store
+.venv/
+.env*
+exports/
+out/
+record.jsonl
+*-questions.json
+*_prompter.html
+*.mov
+*.wav
+*.app/

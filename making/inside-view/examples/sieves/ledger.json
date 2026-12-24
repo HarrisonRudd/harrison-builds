@@ -1,0 +1,14 @@
+{
+ "insideview_ledger": "0.1",
+ "root": ".",
+ "claims": [
+  {"id": "found", "value": 120, "status": "FACT", "text": "Stones in the tray",
+   "source": {"file": "sources.md", "line": 4, "quote": "Pass one keeps 120 stones"}},
+  {"id": "scored", "value": 48, "status": "FACT", "text": "Stones larger than a pea",
+   "source": {"file": "sources.md", "line": 5, "quote": "Pass two keeps 48 stones"}},
+  {"id": "fit", "value": 9, "status": "FACT", "text": "Stones larger than a marble",
+   "source": {"file": "sources.md", "line": 6, "quote": "Pass three keeps 9 stones"}},
+  {"id": "kept_pct", "status": "DERIVED", "unit": "%", "unit_sep": "", "format": "{:.1f}", "text": "Share left at the end",
+   "formula": "100*f/n", "inputs": {"f": "fit", "n": "found"}, "check_exempt": "the example sources state no share"}
+ ]
+}

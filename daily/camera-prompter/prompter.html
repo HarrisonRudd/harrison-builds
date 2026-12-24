@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera prompter</title>
+<style>
+:root{
+  --bg:#0A0E19; --panel:#111726; --line:#232B3D; --ink:#F4F6FA; --muted:#8C97AB;
+  --say:#F4F6FA; --ask:#F2C14E; --listen:#6CC79A; --note:#B39BE8; --raised:#86B6F0;
+  --behind:#F28B99; --skip:#8A8F98; --accent:#3D8BEA; --ok:#6CC79A; --warn:#F2C14E; --bad:#F28B99;
+  --sans: Inter, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{background:#1A2133;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+select{background:#1A2133;border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+label.ctl{display:flex;align-items:center;gap:6px;color:var(--muted);white-space:nowrap}
+label.ctl input[type=range]{width:84px;accent-color:var(--accent)}
+label.ctl b{color:var(--ink);font-weight:500;min-width:2.6em;font-variant-numeric:tabular-nums}
+
+/* toolbar */
+#bar{display:none;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px}
+#bar .brand{font-weight:600;letter-spacing:.02em;margin-right:4px}
+#bar .brand i{font-style:normal;color:var(--accent)}
+#bar .sp{flex:1}
+#getModel{display:none}
+body.ready #bar{display:flex}
+
+/* loader */
+#loader{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto}
+body.ready #loader{display:none}
+.card{width:min(620px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px}
+.card h1{margin:0 0 4px;font-size:26px;font-weight:600}
+.card h1 i{font-style:normal;color:var(--accent)}
+.card p.sub{margin:0 0 20px;color:var(--muted)}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:30px 16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+#drop.over,#drop:hover{border-color:var(--accent);background:rgba(61,139,234,.06)}
+#drop strong{display:block;font-size:17px;margin-bottom:4px}
+#drop span{color:var(--muted);font-size:13px}
+#paste{width:100%;height:110px;margin-top:14px;background:#0D1220;border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical;font-size:13px}
+.row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.fine{color:var(--muted);font-size:12px;line-height:1.5;margin-top:18px}
+.fine b{color:var(--ink);font-weight:500}
+#reopen{display:none}
+
+/* stage */
+#home{flex:1;position:relative;min-height:0;display:none}
+body.ready #home{display:block}
+#stage{position:absolute;inset:0;overflow:hidden;background:var(--bg);
+  --fs:30px; --colw:34ch; --rl:.3}
+#viewport{position:absolute;inset:0;overflow:hidden;cursor:default}
+#viewport::before,#viewport::after{content:"";position:absolute;left:0;right:0;z-index:2;pointer-events:none}
+#viewport::before{top:0;height:12%;background:linear-gradient(var(--bg),rgba(10,14,25,0))}
+#viewport::after{bottom:0;height:22%;background:linear-gradient(rgba(10,14,25,0),var(--bg))}
+#reel{position:relative;margin:0 auto;max-width:var(--colw);padding:0 18px 70vh;font-size:var(--fs);line-height:1.36;will-change:transform}
+#readline{position:absolute;left:0;right:0;top:calc(var(--rl) * 100%);height:0;z-index:3;pointer-events:none;border-top:1px dashed rgba(61,139,234,.28)}
+#readline::before,#readline::after{content:"";position:absolute;top:-7px;border:7px solid transparent}
+#readline::before{left:0;border-left-color:var(--accent)}
+#readline::after{right:0;border-right-color:var(--accent)}
+
+/* items */
+.it{margin:0 0 .6em}
+.it.title{font-size:.5em;color:var(--muted);margin:.4em 0 1.2em}
+.it.section{font-size:.4em;color:var(--muted);margin:1.8em 0 .7em;padding-top:.7em;border-top:1px solid var(--line);letter-spacing:.03em}
+.it.block{font-size:.5em;color:var(--accent);margin:1.5em 0 .5em;font-weight:600}
+.it.block .tm{font-family:var(--mono);font-weight:400;color:var(--muted);margin-right:.8em}
+.k-say,.k-text{color:var(--say)}
+.k-ask{color:var(--ask)}
+.k-behind{color:var(--behind)}
+.aside{font-size:.6em;line-height:1.38}
+.k-listen{color:var(--listen)} .k-note{color:var(--note)} .k-raised,.k-they{color:var(--raised)} .k-skip{color:var(--skip)}
+.cues-dim .aside{opacity:.62}
+.it.tk{font-size:.55em;color:var(--muted);border-left:3px solid var(--accent);padding-left:.7em}
+.tag{font-family:var(--mono);font-size:.72em;opacity:.85;margin-right:.55em;letter-spacing:.03em}
+.w{transition:opacity .25s}
+.w.done{opacity:.42}
+.ell{display:none;opacity:.55}
+.glance .tail{display:none}
+.glance .ell{display:inline}
+.it[contenteditable=true]{outline:1px solid var(--accent);border-radius:4px;background:rgba(61,139,234,.08)}
+
+/* hud */
+#hud{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 12px;font-size:12px;color:var(--muted);pointer-events:none;font-variant-numeric:tabular-nums}
+#hud .clock b{color:var(--ink);font-weight:500}
+#pace.ok{color:var(--ok)} #pace.ahead{color:var(--raised)} #pace.behind{color:var(--bad)}
+#mic{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3A4357;margin-right:6px;vertical-align:middle;transition:background .1s,box-shadow .1s}
+#mic.live{background:var(--ok);box-shadow:0 0 0 3px rgba(108,199,154,.25)}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:6;background:#1A2133;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%}
+#toast.on{opacity:1}
+
+/* mini bar (pop-out window) */
+#mini{position:absolute;top:6px;right:6px;z-index:5;display:none;gap:4px;opacity:0;transition:opacity .15s}
+#mini button{padding:2px 8px;font-size:13px;background:rgba(26,33,51,.92)}
+.pip #mini{display:flex}
+.pip #stage:hover #mini{opacity:1}
+.pip #reel{max-width:none}
+/* small window (opened by build.py --open): no toolbar, controls on hover */
+body.compact.ready:not(.showbar) #bar{display:none}
+.compact #mini{display:flex}
+.compact #stage:hover #mini{opacity:1}
+.compact #reel{max-width:none}
+.compact #hud{padding:3px 8px;font-size:11px}
+.compact .card{padding:14px}
+.compact .card h1{font-size:18px}
+.compact .card p.sub,.compact #paste,.compact .fine{display:none}
+.compact #drop{padding:12px}
+
+/* editor + help overlays */
+.overlay{position:fixed;inset:0;z-index:20;background:rgba(5,8,15,.82);display:none;align-items:center;justify-content:center;padding:20px}
+.overlay.on{display:flex}
+.overlay .box{width:min(900px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+#src{flex:1;min-height:55vh;background:#0D1220;border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.5 var(--mono);color:var(--ink);resize:none}
+#help table{border-collapse:collapse;font-size:14px}
+#help td{padding:4px 14px 4px 0;vertical-align:top}
+#help td:first-child{font-family:var(--mono);color:var(--accent);white-space:nowrap}
+</style>
+</head>
+<body>
+<script type="application/json" id="prompter-preload">null</script>
+
+<div id="bar">
+  <span class="brand">Camera <i>prompter</i></span>
+  <button id="play" class="primary" title="Space">Start</button>
+  <select id="mode" title="M">
+    <option value="manual">Step by beat</option>
+    <option value="auto">Auto scroll</option>
+    <option value="voice">Follow my voice</option>
+  </select>
+  <button id="getModel" title="Downloads Chrome's on-device speech model">Get on-device speech</button>
+  <label class="ctl" title="[ and ]">Speed <input id="wpm" type="range" min="80" max="230" step="5"><b id="wpmv"></b></label>
+  <label class="ctl" title="+ and -">Text <input id="font" type="range" min="14" max="72" step="1"><b id="fontv"></b></label>
+  <label class="ctl">Width <input id="width" type="range" min="18" max="80" step="1"><b id="widthv"></b></label>
+  <label class="ctl">Reading line <input id="rl" type="range" min="10" max="55" step="1"><b id="rlv"></b></label>
+  <select id="cues" title="C">
+    <option value="show">Notes shown</option>
+    <option value="dim">Notes dimmed</option>
+    <option value="hide">Notes hidden</option>
+  </select>
+  <label class="ctl"><input id="glance" type="checkbox"> Glance</label>
+  <label class="ctl"><input id="prep" type="checkbox"> Prep sections</label>
+  <span class="sp"></span>
+  <button id="pop" title="P">Pop out</button>
+  <button id="edit" title="E">Edit</button>
+  <button id="open">Open</button>
+  <button id="helpBtn" title="?">Keys</button>
+</div>
+
+<div id="loader">
+  <div class="card">
+    <h1>Camera <i>prompter</i></h1>
+    <p class="sub">A small prompter that sits under your camera.</p>
+    <div id="drop" tabindex="0">
+      <strong>Drop a script or PDF here</strong>
+      <span>or click to choose a file (.md, .txt, .pdf)</span>
+    </div>
+    <input id="file" type="file" accept=".md,.markdown,.txt,.pdf,text/markdown,text/plain,application/pdf" hidden>
+    <textarea id="paste" placeholder="Or paste a script here"></textarea>
+    <div class="row">
+      <button id="usePaste">Use pasted text</button>
+      <button id="reopen"></button>
+      <button id="forget" style="display:none">Forget saved script</button>
+    </div>
+    <div class="fine">
+      <b>Before the call:</b> pop the prompter out and drag it just under your webcam. In Zoom or Teams, share a <b>window</b>, not your whole screen, or the prompter will show in the share.<br>
+      <b>Privacy:</b> the script stays in this browser. Follow my voice only uses on-device speech recognition and will not send audio anywhere. Without it, Camera prompter paces itself from your voice level, measured locally. Opening a PDF loads the PDF reader once from cdnjs.
+    </div>
+  </div>
+</div>
+
+<div id="home">
+  <div id="stage">
+    <div id="viewport"><div id="reel"></div></div>
+    <div id="readline"></div>
+    <div id="mini">
+      <button data-act="prev" title="Previous beat">&#8249;</button>
+      <button data-act="play" title="Start or pause">&#9654;</button>
+      <button data-act="next" title="Next beat">&#8250;</button>
+      <button data-act="smaller" title="Smaller text">A&#8722;</button>
+      <button data-act="bigger" title="Bigger text">A+</button>
+      <button data-act="mode" title="Change mode">Mode</button>
+      <button data-act="bar" title="Show or hide all controls">&#9881;</button>
+      <button data-act="pop" title="Keep on top (pop out) or back">&#8617;</button>
+    </div>
+    <div id="hud">
+      <span class="clock"><b id="elapsed">0:00</b> <span id="blockname"></span> <span id="pace"></span></span>
+      <span><span id="mic"></span><span id="modeinfo"></span></span>
+    </div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<div id="editor" class="overlay">
+  <div class="box">
+    <div class="row" style="margin:0"><strong>Edit script</strong><span class="sp" style="flex:1"></span><button id="edCancel">Cancel</button><button id="edApply" class="primary">Apply</button></div>
+    <textarea id="src" spellcheck="true"></textarea>
+    <div class="fine" style="margin:0">Lines that start with SAY, ASK, LISTEN FOR, NOTE, IF RAISED or IF BEHIND get their colors. ### headings with "0 to 5 minutes" set the pace clock. Double-click any line in the prompter to fix it in place.</div>
+  </div>
+</div>
+
+<div id="help" class="overlay">
+  <div class="box" style="width:min(520px,100%)">
+    <strong>Keys</strong>
+    <table>
+      <tr><td>Space</td><td>Start or pause (in voice mode, start or stop listening)</td></tr>
+      <tr><td>&#8594; or PageDown</td><td>Next beat (presentation clickers send this)</td></tr>
+      <tr><td>&#8592; or PageUp</td><td>Previous beat</td></tr>
+      <tr><td>&#8593; &#8595; or wheel</td><td>Nudge the script</td></tr>
+      <tr><td>[ and ]</td><td>Slower or faster</td></tr>
+      <tr><td>+ and -</td><td>Text size</td></tr>
+      <tr><td>M</td><td>Change mode</td></tr>
+      <tr><td>G</td><td>Glance mode (first words only)</td></tr>
+      <tr><td>C</td><td>Notes shown, dimmed or hidden</td></tr>
+      <tr><td>P</td><td>Pop out or back</td></tr>
+      <tr><td>E</td><td>Edit script</td></tr>
+      <tr><td>T</td><td>Reset the clock</td></tr>
+      <tr><td>Home</td><td>Back to the top</td></tr>
+    </table>
+    <div class="fine" style="margin:0">Keys go to whichever window has focus. Click the prompter once before you use keys, or use Follow my voice to go hands-free.</div>
+    <div class="row" style="margin:0"><span style="flex:1"></span><button id="helpClose">Close</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('prompter:' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('prompter:' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('prompter:' + k); } catch (e) {} }
+};
+
+/* ---------- settings and state ---------- */
+const DEF = { font: 34, pipFont: 24, width: 34, readline: 0.3, wpm: 140, mult: 1, cues: 'dim', glance: false, prep: false, mode: 'manual' };
+const S = Object.assign({}, DEF, LS.get('settings', {}));
+const saveS = () => LS.set('settings', S);
+
+const st = {
+  doc: null, all: [], items: [], words: [], wordEls: [], wordTops: [], itemEls: [], itemTops: [], itemH: [],
+  pos: 0, playing: false, pip: null, gen: 0, lastTs: 0, anim: null, cur: 0,
+  clockStart: null, clockBase: 0,
+  v: { on: false, kind: null, stream: null, ctx: null, an: null, buf: null, sr: null, env: 0, floor: 0.004, lastLoud: -1e9,
+       speaking: false, syl: 0, sylPrev: 0, rising: false, lastPeak: 0, peaksD: 0, speakD: 0, heard: null, level: 0 }
+};
+
+const stage = $('#stage'), reel = $('#reel'), viewport = $('#viewport'), homeEl = $('#home');
+
+/* ---------- parsing ---------- */
+const CUE_RE = /^(?:\*\*)?\s*(SAY|ASK|LISTEN FOR|IF RAISED|IF BEHIND(?:,\s*SAY)?|COACH NOTE|NOTE|SKIP(?: IF SHORT)?)\b([^*\n"“]*?)(?:\*\*)?\s*[:.]?\s+([\s\S]+)$/;
+const LABEL_ONLY = /^(?:\*\*)?\s*(SAY|ASK|LISTEN FOR|IF RAISED|IF BEHIND(?:,\s*SAY)?|COACH NOTE|NOTE|SKIP)\b[^"“]{0,40}?(?:\*\*)?:?$/;
+const ASIDE = new Set(['listen', 'note', 'raised', 'they', 'skip']);
+const TAGS = { listen: 'listen for', note: 'note', raised: 'if raised', they: 'they ask', skip: 'skip if short', behind: 'if behind' };
+
+function cueKind(l) {
+  l = l.toUpperCase();
+  if (l.startsWith('SAY')) return 'say';
+  if (l.startsWith('ASK')) return 'ask';
+  if (l.startsWith('LISTEN')) return 'listen';
+  if (l.startsWith('IF RAISED')) return 'raised';
+  if (l.startsWith('IF BEHIND')) return 'behind';
+  if (l.startsWith('SKIP')) return 'skip';
+  return 'note';
+}
+function sectionKind(t) {
+  t = t.toLowerCase();
+  if (/takeaway|bluf/.test(t)) return 'takeaway';
+  if (/should produce|this call should|what this/.test(t)) return 'produce';
+  if (/who is on|on the call|who's on|attendees/.test(t)) return 'who';
+  if (/where things stand|engagement state|background|context/.test(t)) return 'who';
+  if (/spine/.test(t)) return 'spine';
+  if (/question|if raised|objection/.test(t)) return 'questions';
+  if (/^do not|^don't|guardrail|watch out|landmine/.test(t)) return 'guard';
+  if (/internal|gaps|follow-up|follow up|after the call|source note|sources/.test(t)) return 'internal';
+  if (/script|beats|run of show|talk track|script|agenda/.test(t)) return 'script';
+  return 'other';
+}
+function clean(s) {
+  return String(s)
+    .replace(/\s*\((?:FACT|CLAIM|INFERENCE)\b[^)]*\)/g, '')
+    .replace(/\b(?:FACT|CLAIM|INFERENCE):\s*/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/(^|[\s(])\*(\S(?:[^*]*\S)?)\*(?=[\s.,;:)!?]|$)/g, '$1$2')
+    .replace(/\s+/g, ' ').trim();
+}
+function unquote(s) {
+  const m = s.match(/^["“](.*)["”]$/);
+  return m && !/["“”]/.test(m[1]) ? m[1] : s;
+}
+function parseTime(t) {
+  const m = t.match(/^\s*(\d+)\s*(?:to|-|–|—)\s*(\d+)\s*(?:min(?:ute)?s?)?\.?\s*(.*)$/i);
+  if (m) return { t0: +m[1], t1: +m[2], label: (m[3] || '').replace(/\s*\((?:about|~|roughly)?\s*\d+\s*min(?:ute)?s?\)\s*$/i, '') };
+  return { t0: null, t1: null, label: t };
+}
+
+function parseText(src, kind) {
+  const isMd = kind === 'md' || /^#{1,3}\s/m.test(src);
+  const lines = src.replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let sec = (isMd && /^##\s/m.test(src)) ? 'meta' : 'other', para = [], pending = null;
+
+  const pushCue = (k, label, text, raw, cond) => {
+    text = clean(text);
+    if (!text) return;
+    if (k === 'text' && sec === 'guard') k = 'note';
+    if (k === 'say' || k === 'ask' || k === 'behind') text = unquote(text);
+    out.push({ type: 'cue', kind: k, label, text, raw, sec, cond });
+  };
+  const COND_RE = /^(?:\*\*)?(IF (?!RAISED|BEHIND)[A-Z][A-Z0-9 ,'’-]+?)(?:\*\*)?:\s+([\s\S]+)$/;
+  const pushPara = (txt, raw) => {
+    if (/^\*[^*][\s\S]*\*$/.test(txt) && !/^\*\*/.test(txt)) return;       // italic meta line
+    if (/^-{3,}$|^_{3,}$/.test(txt)) return;
+    if (!isMd) {                                                         // headings in plain text or PDF
+      const c = clean(txt);
+      if (/^\d+\s*to\s*\d+\s*min/i.test(c)) { out.push(Object.assign({ type: 'block', text: c, sec }, parseTime(c))); return; }
+      const words = c.split(' ').length;
+      if (c.length < 70 && words <= 9 && !/[.?!:"”,;]$/.test(c) && !CUE_RE.test(c) && !LABEL_ONLY.test(c)) {
+        const sk = sectionKind(c);
+        if (sk !== 'other') { sec = sk; out.push({ type: 'section', text: c, sec }); return; }
+        out.push({ type: 'block', text: c, t0: null, t1: null, label: c, sec }); return;
+      }
+    }
+    if (LABEL_ONLY.test(txt.trim())) { pending = txt.trim().match(LABEL_ONLY)[1]; return; }
+    const c = txt.match(COND_RE);
+    if (c) {
+      const inner = c[2].match(CUE_RE), cond = c[1].toLowerCase();
+      if (inner) pushCue(cueKind(inner[1]), inner[1], inner[3], raw, cond);
+      else pushCue('raised', '', c[2], raw, cond);
+      return;
+    }
+    const m = txt.match(CUE_RE);
+    if (m) { pushCue(cueKind(m[1]), m[1], m[3], raw); pending = null; return; }
+    if (pending) { pushCue(cueKind(pending), pending, txt, raw); pending = null; return; }
+    pushCue('text', '', txt, raw);
+  };
+  const flush = () => {
+    if (!para.length) return;
+    const raw = para.join('\n'); const txt = para.join(' ').trim(); para = [];
+    pushPara(txt, raw);
+  };
+  const listItem = (body, raw) => {
+    const q = body.match(/^\*\*\s*["“]?(.+?\?)["”]?\s*\*\*\s*(.*)$/);
+    if (q) {
+      out.push({ type: 'cue', kind: 'they', label: 'they ask', text: clean(q[1]), raw, sec });
+      const ans = q[2].replace(/\s*Backing:.*$/i, '');
+      if (ans.trim()) pushCue('raised', 'answer', ans, raw);
+      return;
+    }
+    pushPara(body, raw);
+  };
+  // "(about 5 minutes)" blocks: build a running clock from the durations
+  const timeBlocks = () => {
+    let t = 0;
+    for (const b of out) {
+      if (b.type !== 'block') continue;
+      if (b.t1 != null) { t = b.t1; continue; }
+      const d = b.text.match(/(?:about|~|roughly)?\s*(\d+)\s*min/i);
+      if (d) {
+        b.t0 = t; b.t1 = t + +d[1]; t = b.t1;
+        b.label = b.text.replace(/\s*\(([^)]*?),?\s*(?:about|~|roughly)?\s*\d+\s*min(?:ute)?s?\)/i, (m0, who) => who ? ` (${who.replace(/,\s*$/, '')})` : '').trim();
+      }
+    }
+  };
+
+  for (const line of lines) {
+    const l = line.trim();
+    if (!l) { flush(); continue; }
+    let m;
+    if (isMd && (m = l.match(/^#\s+(.*)/))) { flush(); out.push({ type: 'title', text: clean(m[1]), sec: 'title' }); continue; }
+    if (isMd && (m = l.match(/^##\s+(.*)/))) { flush(); sec = sectionKind(m[1]); out.push({ type: 'section', text: clean(m[1]), sec }); continue; }
+    if (isMd && (m = l.match(/^#{3,6}\s+(.*)/))) { flush(); const t = clean(m[1]); out.push(Object.assign({ type: 'block', text: t, sec }, parseTime(t))); continue; }
+    if (/^\|/.test(l)) {
+      flush();
+      if (/^\|[\s:\-|]+\|?$/.test(l)) continue;
+      const cells = l.split('|').slice(1, -1).map(clean).filter(Boolean);
+      if (cells.length) out.push({ type: 'cue', kind: 'note', label: '', text: cells.join(': '), raw: line, sec, table: true });
+      continue;
+    }
+    if ((m = l.match(/^(?:[-*•]|\d+[.)])\s+(.*)/))) { flush(); listItem(m[1], line); continue; }
+    para.push(l);
+  }
+  flush();
+  timeBlocks();
+  return out;
+}
+
+const PREP = new Set(['who', 'produce', 'internal', 'spine', 'meta']);
+function selectItems(all) {
+  return all.filter(i => {
+    if (i.type === 'title') return true;
+    if (S.cues === 'hide' && i.type === 'cue' && ASIDE.has(i.kind)) return false;
+    if (S.prep) return true;
+    if (PREP.has(i.sec)) return false;
+    if (i.table) return false;
+    return true;
+  });
+}
+const isSpoken = i => i.type === 'cue' && !ASIDE.has(i.kind) && !PREP.has(i.sec) && i.sec !== 'takeaway';
+const norm = w => w.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9']+/g, '').replace(/^'+|'+$/g, '');
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------- render ---------- */
+const GLANCE_WORDS = 12;
+function render() {
+  st.items = selectItems(st.all);
+  reel.innerHTML = '';
+  st.words = []; st.wordEls = []; st.itemEls = [];
+  const frag = document.createDocumentFragment();
+  st.items.forEach((it, idx) => {
+    const el = document.createElement('div');
+    el.dataset.idx = idx;
+    if (it.type === 'title') { el.className = 'it title'; el.textContent = it.text; }
+    else if (it.type === 'section') { el.className = 'it section'; el.textContent = it.text; }
+    else if (it.type === 'block') {
+      el.className = 'it block';
+      el.innerHTML = (it.t1 != null ? `<span class="tm">${it.t0} to ${it.t1} min</span>` : '') + esc(it.label || it.text);
+    } else {
+      const spoken = isSpoken(it);
+      it.spoken = spoken;
+      el.className = 'it cue k-' + it.kind + (ASIDE.has(it.kind) ? ' aside' : '') + (it.sec === 'takeaway' ? ' tk' : '');
+      const tagText = it.cond || (it.label === 'answer' ? 'answer' : TAGS[it.kind]);
+      if (tagText) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tagText; el.appendChild(t); }
+      const ws = it.text.split(/\s+/).filter(Boolean);
+      it.w0 = st.words.length;
+      ws.forEach((w, k) => {
+        const sp = document.createElement('span');
+        sp.className = 'w' + (spoken && k >= GLANCE_WORDS ? ' tail' : '');
+        sp.textContent = w;
+        sp.dataset.i = st.words.length;
+        st.words.push(norm(w)); st.wordEls.push(sp);
+        el.appendChild(sp); el.appendChild(document.createTextNode(' '));
+      });
+      if (spoken && ws.length > GLANCE_WORDS) { const e = document.createElement('span'); e.className = 'ell'; e.textContent = '…'; el.appendChild(e); }
+      it.w1 = st.words.length;
+    }
+    st.itemEls.push(el); frag.appendChild(el);
+  });
+  reel.appendChild(frag);
+  applyLook();
+  layout();
+  markDone();
+}
+
+function applyLook() {
+  const fs = (st.pip || isCompact()) ? S.pipFont : S.font;
+  stage.style.setProperty('--fs', fs + 'px');
+  stage.style.setProperty('--colw', S.width + 'ch');
+  stage.style.setProperty('--rl', S.readline);
+  reel.classList.toggle('glance', S.glance);
+  reel.classList.toggle('cues-dim', S.cues === 'dim');
+  syncBar();
+}
+
+function layout() {
+  st.itemTops = st.itemEls.map(e => e.offsetTop);
+  st.itemH = st.itemEls.map(e => e.offsetHeight);
+  let last = 0;
+  st.wordTops = st.wordEls.map(e => { if (e.offsetParent) last = e.offsetTop; return last; });
+  clampPos(); apply();
+}
+
+/* keep the reader's place across size changes */
+function anchored(fn) {
+  const wi = wordAt(st.pos);
+  fn();
+  if (wi >= 0 && st.wordTops[wi] != null) st.pos = st.wordTops[wi];
+  clampPos(); apply();
+}
+
+function bsearch(arr, y) { let lo = 0, hi = arr.length - 1, ans = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (arr[m] <= y + 1) { ans = m; lo = m + 1; } else hi = m - 1; } return ans; }
+const itemAt = y => Math.max(0, bsearch(st.itemTops, y));
+function wordAt(y) { const i = bsearch(st.wordTops, y); return i < 0 ? (st.wordTops.length ? 0 : -1) : i; }
+
+function readY() { return viewport.clientHeight * S.readline; }
+function clampPos() { const max = Math.max(0, reel.scrollHeight - viewport.clientHeight * 0.75); st.pos = Math.min(Math.max(st.pos, -readY() * 0.5), max); }
+function apply() { reel.style.transform = `translate3d(0,${(readY() - st.pos).toFixed(1)}px,0)`; }
+
+function markDone() {
+  if (S.mode !== 'voice' || st.v.kind !== 'follow') { st.wordEls.forEach(e => e.classList.remove('done')); return; }
+  st.wordEls.forEach((e, i) => e.classList.toggle('done', i < st.cur));
+}
+
+/* ---------- motion ---------- */
+function pxPerSec() {
+  const i = itemAt(st.pos), it = st.items[i];
+  const words = it && it.type === 'cue' ? Math.max(1, it.w1 - it.w0) : 3;
+  const h = st.itemH[i] || 40;
+  let pxw = h / words;
+  if (S.glance && it && it.spoken && words > GLANCE_WORDS) pxw = h / GLANCE_WORDS;
+  const wpm = (S.mode === 'voice' && st.v.heard) ? st.v.heard : S.wpm;
+  const aside = !it || !it.spoken;
+  return (wpm / 60) * pxw * S.mult * (aside ? 2.6 : 1);
+}
+function animateTo(y) { st.anim = { from: st.pos, to: y, t: 0 }; }
+const ease = t => 1 - Math.pow(1 - t, 3);
+
+function startLoop() {
+  const gen = ++st.gen; st.lastTs = 0;
+  const w = st.pip || window;
+  const frame = ts => {
+    if (gen !== st.gen) return;
+    const dt = st.lastTs ? Math.min(0.1, (ts - st.lastTs) / 1000) : 0; st.lastTs = ts;
+    voiceTick(dt, ts);
+    if (st.anim) {
+      st.anim.t = Math.min(1, st.anim.t + dt / 0.35);
+      st.pos = st.anim.from + (st.anim.to - st.anim.from) * ease(st.anim.t);
+      if (st.anim.t >= 1) st.anim = null;
+    } else if (st.playing) {
+      if (S.mode === 'auto') st.pos += pxPerSec() * dt;
+      else if (S.mode === 'voice') {
+        if (st.v.kind === 'follow') {
+          const ci = Math.min(st.cur, st.wordTops.length - 1);
+          if (ci >= 0) { const tgt = st.wordTops[ci]; st.pos += (tgt - st.pos) * Math.min(1, dt * 4); }
+        } else st.pos += pxPerSec() * st.v.env * dt;
+      }
+    }
+    clampPos(); apply(); hud();
+    w.requestAnimationFrame(frame);
+  };
+  w.requestAnimationFrame(frame);
+}
+
+function beat(dir) {
+  startClock();
+  const sp = st.items.map((it, i) => i).filter(i => st.items[i].spoken);
+  if (!sp.length) return;
+  const y = st.anim ? st.anim.to : st.pos;
+  let target;
+  if (dir > 0) target = sp.find(i => st.itemTops[i] > y + 4);
+  else {
+    const cur = [...sp].reverse().find(i => st.itemTops[i] <= y + 4);
+    if (cur != null && y - st.itemTops[cur] > 12) target = cur;
+    else target = [...sp].reverse().find(i => st.itemTops[i] < y - 4);
+  }
+  if (target == null) return;
+  animateTo(st.itemTops[target]);
+  st.cur = st.items[target].w0; markDone();
+}
+function nudge(px) { st.anim = null; st.pos += px; resyncCur(); }
+function resyncCur() { const wi = wordAt(st.pos); if (wi >= 0) { st.cur = wi; markDone(); } }
+
+/* ---------- clock and pace ---------- */
+function startClock() { if (st.clockStart == null) st.clockStart = performance.now(); }
+function elapsedSec() { return st.clockBase + (st.clockStart == null ? 0 : (performance.now() - st.clockStart) / 1000); }
+const fmt = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+let hudLast = 0;
+function hud() {
+  const now = performance.now(); if (now - hudLast < 200) return; hudLast = now;
+  const e = elapsedSec();
+  $('#elapsed', stage).textContent = fmt(e);
+  const i = itemAt(st.pos + 2);
+  let blk = null; for (let k = i; k >= 0; k--) if (st.items[k] && st.items[k].type === 'block') { blk = st.items[k]; break; }
+  $('#blockname', stage).textContent = blk ? '· ' + (blk.label || blk.text).slice(0, 34) : '';
+  const pace = $('#pace', stage);
+  if (blk && blk.t1 != null && st.clockStart != null) {
+    const m = e / 60;
+    if (m > blk.t1) { pace.className = 'behind'; pace.textContent = '· ' + Math.ceil(m - blk.t1) + ' min behind'; }
+    else if (m < blk.t0 - 0.5) { pace.className = 'ahead'; pace.textContent = '· ' + Math.ceil(blk.t0 - m) + ' min ahead'; }
+    else { pace.className = 'ok'; pace.textContent = '· on time'; }
+  } else { pace.className = ''; pace.textContent = ''; }
+  let info;
+  if (S.mode === 'manual') info = 'step by beat';
+  else if (S.mode === 'auto') info = 'auto ' + Math.round(S.wpm * S.mult) + ' wpm' + (st.playing ? '' : ', paused');
+  else if (!st.v.on) info = 'voice off, press Space';
+  else if (st.v.kind === 'follow') info = 'following your words';
+  else info = 'paced by your voice' + (st.v.heard ? ', about ' + Math.round(st.v.heard * S.mult) + ' wpm' : '');
+  $('#modeinfo', stage).textContent = info;
+  $('#mic', stage).classList.toggle('live', st.v.on && st.v.speaking);
+}
+
+/* ---------- voice ---------- */
+const SRC = window.SpeechRecognition || window.webkitSpeechRecognition;
+async function localSpeechStatus() {
+  if (!SRC || typeof SRC.available !== 'function') return 'unavailable';
+  try { return await SRC.available({ langs: ['en-US'], processLocally: true }); } catch (e) { return 'unavailable'; }
+}
+async function refreshModelButton() {
+  const s = await localSpeechStatus();
+  $('#getModel').style.display = (s === 'downloadable') ? '' : 'none';
+  return s;
+}
+$('#getModel').onclick = async () => {
+  try { toast('Downloading the on-device speech model…'); await SRC.install({ langs: ['en-US'], processLocally: true }); toast('On-device speech is ready.'); }
+  catch (e) { toast('Could not download the speech model. Voice pacing still works.'); }
+  refreshModelButton();
+};
+
+async function voiceStart() {
+  const v = st.v;
+  try {
+    v.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+  } catch (e) { toast('Microphone blocked. Allow it for this page to use voice.'); return false; }
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  v.ctx = new Ctx(); const src = v.ctx.createMediaStreamSource(v.stream);
+  v.an = v.ctx.createAnalyser(); v.an.fftSize = 1024; src.connect(v.an); v.buf = new Float32Array(v.an.fftSize);
+  v.on = true; v.kind = 'pace';
+  if ((await localSpeechStatus()) === 'available' && startRecognizer()) v.kind = 'follow';
+  resyncCur(); markDone();
+  toast(v.kind === 'follow' ? 'Listening on this device. The script follows your words.' : 'Listening for your voice level only. The script moves while you talk.');
+  return true;
+}
+function voiceStop() {
+  const v = st.v; v.on = false;
+  if (v.sr) { try { v.sr.onend = null; v.sr.abort(); } catch (e) {} v.sr = null; }
+  if (v.stream) v.stream.getTracks().forEach(t => t.stop());
+  if (v.ctx) try { v.ctx.close(); } catch (e) {}
+  v.stream = v.ctx = v.an = null; v.speaking = false; v.env = 0;
+  markDone();
+}
+function startRecognizer() {
+  let r;
+  try { r = new SRC(); } catch (e) { return false; }
+  r.lang = 'en-US'; r.continuous = true; r.interimResults = true;
+  try { r.processLocally = true; } catch (e) {}
+  if (r.processLocally !== true) return false;                     // never fall back to cloud recognition
+  r.onresult = e => {
+    let txt = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) txt += ' ' + e.results[i][0].transcript;
+    const heard = txt.split(/\s+/).map(norm).filter(Boolean).slice(-10);
+    if (heard.length) align(heard);
+  };
+  r.onerror = e => { if (/not-allowed|service-not-allowed|language-not-supported/.test(e.error)) { st.v.kind = 'pace'; st.v.sr = null; toast('On-device speech stopped. Pacing by voice level instead.'); } };
+  r.onend = () => { if (st.v.on && st.v.kind === 'follow') setTimeout(() => { try { r.start(); } catch (e) {} }, 200); };
+  try { r.start(); } catch (e) { return false; }
+  st.v.sr = r; return true;
+}
+
+/* match the last words heard against the script just ahead of the reader */
+function align(heard) {
+  const W = st.words, cur = st.cur;
+  let best = -1, bestScore = 0;
+  const lo = Math.max(0, cur - 8), hi = Math.min(W.length - 1, cur + 60);
+  for (let j = lo; j <= hi; j++) {
+    if (W[j] !== heard[heard.length - 1] && W[j] !== heard[heard.length - 2]) continue;
+    let s = 0, jj = j, k = heard.length - 1, miss = 0;
+    while (k >= 0 && jj >= 0 && miss < 3 && j - jj < 16) {
+      if (W[jj] === heard[k]) { s += W[jj].length > 3 ? 1.2 : 0.8; jj--; k--; }
+      else if (k > 0 && W[jj] === heard[k - 1]) { k--; miss++; }
+      else { jj--; miss++; }
+    }
+    s -= Math.abs(j - cur) * 0.015;
+    if (s > bestScore) { bestScore = s; best = j; }
+  }
+  if (best >= 0 && bestScore >= 2.2) {
+    st.cur = Math.min(W.length, best + 1); startClock();
+    for (let i = 0; i < st.wordEls.length; i++) st.wordEls[i].classList.toggle('done', i < st.cur);
+  }
+}
+
+/* voice level: speaking detector plus a rough speaking-rate estimate, all local */
+function voiceTick(dt, ts) {
+  const v = st.v; if (!v.on || !v.an || !dt) return;
+  v.an.getFloatTimeDomainData(v.buf);
+  let sum = 0; for (let i = 0; i < v.buf.length; i++) sum += v.buf[i] * v.buf[i];
+  const rms = Math.sqrt(sum / v.buf.length); v.level = rms;
+  if (rms < v.floor) v.floor += (rms - v.floor) * Math.min(1, dt / 0.6);
+  else v.floor += (rms - v.floor) * Math.min(1, dt / 25);
+  v.floor = Math.max(v.floor, 0.0006);
+  const thr = Math.max(v.floor * 3, 0.006);
+  if (rms > thr) v.lastLoud = ts;
+  v.speaking = ts - v.lastLoud < 450;
+  const target = v.speaking ? 1 : 0;
+  v.env += (target - v.env) * Math.min(1, dt / (target ? 0.15 : 0.35));
+  // syllable-like peaks in the smoothed envelope
+  const prev = v.syl; v.syl += (rms - v.syl) * Math.min(1, dt / 0.03);
+  if (v.syl < prev && v.rising && prev > thr * 1.4 && ts - v.lastPeak > 110) { v.peaksD += 1; v.lastPeak = ts; }
+  v.rising = v.syl > prev;
+  if (v.speaking) {
+    const decay = Math.exp(-dt / 20); v.peaksD *= decay; v.speakD = v.speakD * decay + dt;
+    if (v.speakD > 3) {
+      const wpm = Math.min(230, Math.max(80, (v.peaksD / v.speakD) * 60 / 1.5));
+      v.heard = v.heard ? v.heard + (wpm - v.heard) * Math.min(1, dt / 3) : wpm;
+    }
+  }
+}
+
+/* ---------- play / modes ---------- */
+async function togglePlay() {
+  if (S.mode === 'manual') { beat(1); return; }
+  if (S.mode === 'voice') {
+    if (st.v.on) { voiceStop(); st.playing = false; }
+    else if (await voiceStart()) { st.playing = true; startClock(); }
+  } else { st.playing = !st.playing; if (st.playing) startClock(); }
+  syncBar();
+}
+function setMode(m) {
+  if (st.v.on && m !== 'voice') voiceStop();
+  S.mode = m; st.playing = false; saveS(); markDone(); syncBar();
+  toast({ manual: 'Step by beat. Arrow keys or a clicker move one beat.', auto: 'Auto scroll. Space starts and pauses.', voice: 'Follow my voice. Space starts listening.' }[m]);
+}
+function cycleMode() { const order = ['manual', 'auto', 'voice']; setMode(order[(order.indexOf(S.mode) + 1) % 3]); }
+function setFont(d) { anchored(() => { if (st.pip || isCompact()) S.pipFont = Math.min(72, Math.max(14, S.pipFont + d)); else S.font = Math.min(72, Math.max(14, S.font + d)); applyLook(); layout(); }); saveS(); }
+function setSpeed(d) {
+  if (S.mode === 'voice') S.mult = Math.min(2, Math.max(0.5, +(S.mult + d / 100).toFixed(2)));
+  else S.wpm = Math.min(230, Math.max(80, S.wpm + d));
+  saveS(); syncBar();
+}
+
+/* ---------- toolbar wiring ---------- */
+function syncBar() {
+  $('#mode').value = S.mode; $('#wpm').value = S.wpm; $('#wpmv').textContent = S.wpm;
+  $('#font').value = S.font; $('#fontv').textContent = S.font;
+  $('#width').value = S.width; $('#widthv').textContent = S.width;
+  $('#rl').value = Math.round(S.readline * 100); $('#rlv').textContent = Math.round(S.readline * 100) + '%';
+  $('#cues').value = S.cues; $('#glance').checked = S.glance; $('#prep').checked = S.prep;
+  const label = S.mode === 'manual' ? 'Next beat' : S.mode === 'voice' ? (st.v.on ? 'Stop listening' : 'Start listening') : (st.playing ? 'Pause' : 'Start');
+  $('#play').textContent = label;
+  $('#pop').textContent = st.pip ? 'Back to tab' : 'Pop out';
+  const mp = $('#mini [data-act=play]', stage); if (mp) mp.innerHTML = (st.playing || st.v.on) ? '&#10074;&#10074;' : '&#9654;';
+}
+$('#play').onclick = togglePlay;
+$('#mode').onchange = e => setMode(e.target.value);
+$('#wpm').oninput = e => { S.wpm = +e.target.value; saveS(); syncBar(); };
+$('#font').oninput = e => { anchored(() => { S.font = +e.target.value; applyLook(); layout(); }); saveS(); };
+$('#width').oninput = e => { anchored(() => { S.width = +e.target.value; applyLook(); layout(); }); saveS(); };
+$('#rl').oninput = e => { S.readline = +e.target.value / 100; saveS(); applyLook(); apply(); };
+$('#cues').onchange = e => { anchored(() => { S.cues = e.target.value; render(); }); saveS(); };
+$('#glance').onchange = e => { anchored(() => { S.glance = e.target.checked; applyLook(); layout(); }); saveS(); };
+$('#prep').onchange = e => { anchored(() => { S.prep = e.target.checked; render(); }); saveS(); };
+$('#pop').onclick = togglePip;
+$('#edit').onclick = openEditor;
+$('#open').onclick = () => { document.body.classList.remove('ready'); showReopen(); };
+$('#helpBtn').onclick = () => $('#help').classList.add('on');
+$('#helpClose').onclick = () => $('#help').classList.remove('on');
+$('#mini', stage).addEventListener('click', e => {
+  const a = e.target.closest('button'); if (!a) return;
+  ({ prev: () => beat(-1), next: () => beat(1), play: togglePlay, smaller: () => setFont(-2), bigger: () => setFont(2), mode: cycleMode, pop: togglePip,
+     bar: () => anchored(() => { document.body.classList.toggle('showbar'); layout(); }) })[a.dataset.act]();
+});
+
+/* ---------- keys, wheel, inline edit ---------- */
+function onKey(e) {
+  const t = e.target;
+  if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  if (!document.body.classList.contains('ready')) return;
+  const k = e.key; let used = true;
+  if (k === ' ') togglePlay();
+  else if (k === 'ArrowRight' || k === 'PageDown' || k === 'n') beat(1);
+  else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'b') beat(-1);
+  else if (k === 'ArrowDown') nudge(S.font * 1.3);
+  else if (k === 'ArrowUp') nudge(-S.font * 1.3);
+  else if (k === ']') setSpeed(5);
+  else if (k === '[') setSpeed(-5);
+  else if (k === '+' || k === '=') setFont(2);
+  else if (k === '-' || k === '_') setFont(-2);
+  else if (k === 'm' || k === 'M') cycleMode();
+  else if (k === 'g' || k === 'G') { $('#glance').checked = !S.glance; $('#glance').onchange({ target: $('#glance') }); }
+  else if (k === 'c' || k === 'C') { const o = ['show', 'dim', 'hide']; $('#cues').value = o[(o.indexOf(S.cues) + 1) % 3]; $('#cues').onchange({ target: $('#cues') }); toast($('#cues').selectedOptions[0].text); }
+  else if (k === 'p' || k === 'P') togglePip();
+  else if (k === 'e' || k === 'E') openEditor();
+  else if (k === 't' || k === 'T') { st.clockStart = performance.now(); st.clockBase = 0; toast('Clock reset'); }
+  else if (k === 'Home') { animateTo(0); st.cur = 0; markDone(); }
+  else if (k === '?') $('#help').classList.add('on');
+  else if (k === 'Escape') { $('#help').classList.remove('on'); }
+  else used = false;
+  if (used) e.preventDefault();
+}
+document.addEventListener('keydown', onKey);
+viewport.addEventListener('wheel', e => { e.preventDefault(); nudge(e.deltaY * 0.6); }, { passive: false });
+
+reel.addEventListener('dblclick', e => {
+  const el = e.target.closest('.it.cue'); if (!el) return;
+  const it = st.items[+el.dataset.idx]; if (!it) return;
+  const old = it.text;
+  el.textContent = old; el.contentEditable = 'true'; el.focus();
+  const doc = el.ownerDocument, sel = doc.getSelection(), rg = doc.createRange(); rg.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(rg);
+  let done = false;
+  const finish = keep => {
+    if (done) return; done = true;
+    const nv = el.textContent.replace(/\s+/g, ' ').trim();
+    el.contentEditable = 'false';
+    if (keep && nv && nv !== old) {
+      it.text = nv;
+      const parts = st.doc.text.split(old);
+      if (parts.length === 2) { st.doc.text = parts.join(nv); saveDoc(); toast('Saved'); }
+      else toast('Changed here. That line appears more than once in the source, so only this view changed.');
+    }
+    anchored(render);
+  };
+  el.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); finish(true); } else if (ev.key === 'Escape') finish(false); ev.stopPropagation(); });
+  el.addEventListener('blur', () => finish(true), { once: true });
+});
+
+/* ---------- pop-out window ---------- */
+async function togglePip() {
+  if (st.pip) { st.pip.close(); return; }
+  if (!('documentPictureInPicture' in window)) { toast('Pop-out needs Chrome or Edge. You can shrink this window instead.'); return; }
+  let pw;
+  try { pw = await documentPictureInPicture.requestWindow({ width: 520, height: 260 }); }
+  catch (e) { toast('The browser blocked the pop-out window.'); return; }
+  document.querySelectorAll('style').forEach(s => pw.document.head.appendChild(s.cloneNode(true)));
+  pw.document.title = 'Camera prompter';
+  pw.document.body.classList.add('pip', 'ready');
+  pw.document.body.style.display = 'block';
+  anchored(() => { pw.document.body.appendChild(stage); st.pip = pw; applyLook(); layout(); });
+  pw.document.addEventListener('keydown', onKey);
+  pw.addEventListener('resize', () => anchored(layout));
+  pw.addEventListener('pagehide', () => {
+    st.pip = null;
+    anchored(() => { homeEl.appendChild(stage); applyLook(); layout(); });
+    startLoop(); syncBar();
+  });
+  startLoop(); syncBar();
+  toast('Drag this window under your camera. Click it once so keys reach it.');
+}
+
+/* ---------- editor ---------- */
+function openEditor() { $('#src').value = st.doc ? st.doc.text : ''; $('#editor').classList.add('on'); $('#src').focus(); }
+$('#edCancel').onclick = () => $('#editor').classList.remove('on');
+$('#edApply').onclick = () => {
+  st.doc.text = $('#src').value; saveDoc();
+  anchored(() => { st.all = parseText(st.doc.text, st.doc.kind); render(); });
+  $('#editor').classList.remove('on'); toast('Script updated');
+};
+
+/* ---------- loading ---------- */
+function saveDoc() { LS.set('doc', st.doc); }
+function loadDoc(doc, keepPlace) {
+  st.doc = doc; saveDoc();
+  st.all = parseText(doc.text, doc.kind);
+  document.body.classList.add('ready');
+  document.title = 'Camera prompter · ' + doc.name.replace(/\.(md|markdown|txt|pdf)$/i, '');
+  st.pos = 0; st.cur = 0; st.clockStart = null; st.clockBase = 0; st.anim = null;
+  render();
+  if (!st.items.some(i => i.spoken)) toast('No lines to say were found. Check the script in Edit.');
+  refreshModelButton();
+}
+async function readFile(f) {
+  const name = f.name || 'script';
+  if (/\.pdf$/i.test(name) || f.type === 'application/pdf') {
+    toast('Reading the PDF…');
+    try { const text = await pdfText(await f.arrayBuffer()); loadDoc({ name, kind: 'pdf', text }); }
+    catch (e) { toast(e.message || 'Could not read that PDF.'); }
+    return;
+  }
+  const text = await f.text();
+  loadDoc({ name, kind: /\.(md|markdown)$/i.test(name) ? 'md' : 'txt', text });
+}
+let pdfLib = null;
+function loadPdfJs() {
+  if (pdfLib) return Promise.resolve(pdfLib);
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload = () => { pdfLib = window.pdfjsLib; pdfLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; res(pdfLib); };
+    s.onerror = () => rej(new Error('Could not load the PDF reader. Check the connection, or open the Markdown version instead.'));
+    document.head.appendChild(s);
+  });
+}
+async function pdfText(buf) {
+  const lib = await loadPdfJs();
+  const pdf = await lib.getDocument({ data: buf }).promise;
+  const pages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p), tc = await page.getTextContent();
+    const lines = [];
+    for (const it of tc.items) {
+      if (!it.str || !it.str.trim()) continue;
+      const y = it.transform[5], x = it.transform[4], h = it.height || Math.abs(it.transform[3]) || 10;
+      let ln = lines.find(l => Math.abs(l.y - y) < h * 0.5);
+      if (!ln) { ln = { y, h, parts: [] }; lines.push(ln); }
+      ln.parts.push({ x, w: it.width || 0, s: it.str }); ln.h = Math.max(ln.h, h);
+    }
+    lines.sort((a, b) => b.y - a.y);
+    const out = []; let prevY = null, prevH = 0;
+    for (const ln of lines) {
+      ln.parts.sort((a, b) => a.x - b.x);
+      let s = '', end = null;
+      for (const pt of ln.parts) { if (end != null && pt.x > end + ln.h * 0.15 && !/\s$/.test(s)) s += ' '; s += pt.s; end = pt.x + pt.w; }
+      s = s.replace(/\s+/g, ' ').trim();
+      if (prevY != null && prevY - ln.y > Math.max(prevH, ln.h) * 1.7) out.push('');
+      out.push(s); prevY = ln.y; prevH = ln.h;
+    }
+    pages.push(out);
+  }
+  const count = {};
+  pages.forEach(pg => new Set(pg).forEach(l => { if (l) count[l] = (count[l] || 0) + 1; }));
+  const rep = l => pages.length > 2 && count[l] > pages.length / 2;
+  return pages.map(pg => pg.filter(l => !rep(l) && !/^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(l)).join('\n')).join('\n\n');
+}
+
+const drop = $('#drop'), fileIn = $('#file');
+drop.onclick = () => fileIn.click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } };
+fileIn.onchange = () => { if (fileIn.files[0]) readFile(fileIn.files[0]); fileIn.value = ''; };
+['dragenter', 'dragover'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); if (t === 'dragleave' && e.relatedTarget) return; drop.classList.remove('over'); }));
+document.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) readFile(f); });
+$('#usePaste').onclick = () => { const t = $('#paste').value.trim(); if (t) loadDoc({ name: 'Pasted script', kind: /^#{1,3}\s/m.test(t) ? 'md' : 'txt', text: t }); };
+
+function showReopen() {
+  const d = LS.get('doc', null), b = $('#reopen'), f = $('#forget');
+  if (d && d.text) { b.style.display = ''; b.textContent = 'Reopen ' + d.name; b.onclick = () => loadDoc(d); f.style.display = ''; }
+  else { b.style.display = 'none'; f.style.display = 'none'; }
+  f.onclick = () => { LS.del('doc'); showReopen(); };
+}
+
+/* ---------- toast, resize, boot ---------- */
+let toastT;
+function toast(msg) { const t = $('#toast', stage); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+function isCompact() { return !st.pip && (window.innerWidth < 760 || window.innerHeight < 420); }
+function checkCompact() {
+  const c = isCompact();
+  if (c !== document.body.classList.contains('compact')) { document.body.classList.toggle('compact', c); if (st.doc) anchored(() => { applyLook(); layout(); }); }
+}
+window.addEventListener('resize', checkCompact);
+checkCompact();
+new ResizeObserver(() => anchored(layout)).observe(viewport);
+
+window.Prompter = { st, S, parseText, align, beat, setMode, loadDoc };   // for testing
+
+syncBar();
+startLoop();
+let pre = null;
+try { pre = JSON.parse($('#prompter-preload').textContent); } catch (e) {}
+if (pre && pre.text) loadDoc(pre); else showReopen();
+})();
+</script>
+</body>
+</html>

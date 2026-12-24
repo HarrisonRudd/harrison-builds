@@ -1,0 +1,85 @@
+{
+ "name": "example-1",
+ "questions": [
+  {
+   "id": "q1",
+   "question": "A pump moves 12 litres a minute. How much in 5 minutes?",
+   "options": {
+    "A": "17 L",
+    "B": "60 L",
+    "C": "2.4 L"
+   },
+   "answer": "B"
+  },
+  {
+   "id": "q2",
+   "question": "A sample is diluted 1 in 10, twice. What is the total dilution?",
+   "options": {
+    "A": "1 in 100",
+    "B": "1 in 20",
+    "C": "1 in 10"
+   },
+   "answer": "A"
+  },
+  {
+   "id": "q3",
+   "question": "A box holds 24 vials. How many full boxes do 100 vials fill?",
+   "options": {
+    "A": "5",
+    "B": "3",
+    "C": "4"
+   },
+   "answer": "C"
+  },
+  {
+   "id": "q4",
+   "question": "A freezer drifts from -80 C to -72 C. How far did it warm?",
+   "options": {
+    "A": "152 C",
+    "B": "8 C",
+    "C": "80 C"
+   },
+   "answer": "B"
+  },
+  {
+   "id": "q5",
+   "question": "A freezer was found warm on Monday. What temperature was it on Sunday?",
+   "options": {
+    "A": "-80 C",
+    "B": "-20 C",
+    "C": "4 C"
+   },
+   "answer": "?"
+  },
+  {
+   "id": "q6",
+   "question": "A bottle is a third full and holds 90 mL when full. How much is in it?",
+   "options": {
+    "A": "30 mL",
+    "B": "60 mL",
+    "C": "45 mL"
+   },
+   "answer": "A"
+  },
+  {
+   "id": "q7",
+   "question": "Two of 50 tests failed. What share failed?",
+   "options": {
+    "A": "2%",
+    "B": "25%",
+    "C": "4%"
+   },
+   "answer": "C"
+  },
+  {
+   "id": "q8",
+   "question": "A new kit is said to be 'more accurate'. How accurate is it?",
+   "options": {
+    "A": "95%",
+    "B": "99%",
+    "C": "90%"
+   },
+   "answer": "?"
+  }
+ ]
+}
