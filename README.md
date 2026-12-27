@@ -35,4 +35,4 @@ It needs Python 3.10 or newer. Tests that need something extra are skipped, and 
 
 ## Use
 
-Copyright 2026 Harrison Rudd. All rights reserved. No license has been granted yet.
+Copyright 2026 Harrison Rudd. All rights reserved.
