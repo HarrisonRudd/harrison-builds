@@ -21,7 +21,8 @@ class DesignFacts(unittest.TestCase):
         self.assertEqual(page.read_bytes(), before)
 
     def test_skips_files_that_look_secret(self):
-        (self.dir / "secret.js").write_text("console.log('do-not-read')")
+        for name in ("secret.js", "passwords.js", "api_keys.ts", "private-key.js", "auth-token.js"):
+            (self.dir / name).write_text("console.log('do-not-read')")
         self.assertNotIn("do-not-read", str(collect.collect([self.dir])))
 
     def test_never_writes_inside_what_it_reads(self):

@@ -12,6 +12,7 @@ from . import __version__
 from .browser import Browser, find_chrome
 from .checks import browser_checks, external_refs, voice
 from .render import page_html, print_html, sources_md, sources_print_html, svg, timeline, contrast_report
+from .ledger import LedgerError
 from .scene import build as build_model
 from .style import Style
 
@@ -36,6 +37,9 @@ def run(scene_path, out_dir=None, formats=ALL, root=None, fps=30, log=print):
     t = time.perf_counter()
     model = build_model(scene_path, root)
     timings["model_s"] = round(time.perf_counter() - t, 3)
+    bad = model.ledger.verify()
+    if bad:
+        raise LedgerError("nothing was drawn, because a source check failed: " + "; ".join(bad))
     scene_path = Path(scene_path).resolve()
     out = Path(out_dir) if out_dir else scene_path.parent / "out"
     out.mkdir(parents=True, exist_ok=True)

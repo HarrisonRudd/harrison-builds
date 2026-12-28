@@ -11,7 +11,7 @@ from pathlib import Path
 EXT = {".css", ".scss", ".tsx", ".jsx", ".ts", ".js", ".mjs", ".html", ".vue", ".svelte", ".py", ".swift", ".kt"}
 SKIP_DIRS = {"node_modules", ".git", ".next", ".vercel", "dist", "build", "out", "__pycache__", "vendor", "coverage",
              "_tests", "tests", "__tests__", ".venv", "venv", "evals"}
-SECRET = re.compile(r"(^\.env|credential|secret|\.local\.|\.pem$|\.key$)", re.I)
+SECRET = re.compile(r"(^\.env|credential|secret|passw(or)?d|api[-_]?keys?\b|private[-_]?key|auth[-_]?token|\.local\.|\.pem$|\.key$)", re.I)
 RULES = re.compile(r"(design[-_ ]?(system|rules|guide|audit)|style[-_ ]?guide|ux[-_ ]|voice|brand|tokens\.json$)", re.I)
 MAX_BYTES, PER_KIND = 600_000, 25
 

@@ -21,5 +21,6 @@ To write out a recording you already have, use `call-recorder transcribe FILE`.
 
 - Mac only, with macOS 26 or newer. It needs Apple's command line tools to build.
 - macOS asks for permission to record the screen and sound the first time.
+- It stops by itself after 20 quiet minutes. Change that with `--auto-stop MINUTES`, or `--auto-stop 0` to never stop.
 - It doesn't say who is speaking.
 - Names and numbers can come out wrong. Check them against the audio.

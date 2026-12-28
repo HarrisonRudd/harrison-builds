@@ -4,6 +4,8 @@
   sealed_test.py seal    ROUND.json        lock the questions and answers, write the question sheet
   sealed_test.py plan    ROUND "TEXT"      write down how the round will be judged, before any answers exist
   sealed_test.py score   ROUND A.json [B.json]   mark one or two systems (a round can be scored once)
+  sealed_test.py learn   ROUND A.json [B.json]   after scoring, keep every miss as a permanent check
+  sealed_test.py recheck A.json            has a new version fixed the old misses? (no answers: write the sheet)
   sealed_test.py verify                    check that the record has not been edited
 
 The record is record.jsonl in the current folder (--record PATH to change it). Python standard library only.
@@ -35,7 +37,7 @@ class Record:
     def entries(self):
         if not self.path.exists():
             return []
-        return [json.loads(x) for x in self.path.read_text(encoding="utf-8").splitlines() if x.strip()]
+        return [json.loads(x) for x in self.path.read_text(encoding="utf-8").split("\n") if x.strip()]
 
     def verify(self):
         before = "start"
@@ -82,7 +84,12 @@ def seal(record, rnd):
     check_round(rnd)
     if record.find("seal", rnd["name"]):
         raise Refused("this round is already sealed")
-    record.add("seal", rnd["name"], fingerprint=digest(rnd), questions=len(rnd["questions"]))
+    prints = {digest([" ".join(q["question"].lower().split()), sorted(map(str, q["options"].values()))]): q["id"] for q in rnd["questions"]}
+    used = {p for e in record.entries() if e["step"] == "seal" for p in e.get("prints", [])}
+    again = sorted(i for p, i in prints.items() if p in used)
+    if again:
+        raise Refused(f"already used in an earlier round: {', '.join(again)}")
+    record.add("seal", rnd["name"], fingerprint=digest(rnd), questions=len(rnd["questions"]), prints=sorted(prints))
     return {"name": rnd["name"], "how_to_answer": f"One letter per question, or {DECLINE} if it cannot be answered.",
             "questions": [{k: v for k, v in q.items() if k != "answer"} for q in rnd["questions"]]}
 
@@ -153,6 +160,38 @@ def score(record, rnd, systems):
     return out
 
 
+def learn(record, rnd, systems, kept):
+    """Keep each miss from a used round. Only a scored round may be learned from, so a sealed one can't leak."""
+    record.verify()
+    name, scored = rnd["name"], record.find("score", rnd["name"])
+    if not scored or record.find("seal", name)["fingerprint"] != digest(rnd):
+        raise Refused("score this round first, and don't change it afterwards")
+    if record.find("learn", name):
+        raise Refused("this round has already been learned from")
+    if {s: mark(rnd, a) for s, a in systems.items()} != scored["results"]["systems"]:
+        raise Refused("these are not the answers that were scored")
+    kept, topics = dict(kept), {}
+    for q in rnd["questions"]:
+        missed = sorted(s for s, a in systems.items() if a[q["id"]] != q["answer"])
+        if missed:
+            kept[f"{name}/{q['id']}"] = {**q, "id": f"{name}/{q['id']}", "missed_by": missed}
+            topics[q.get("topic", "no topic")] = topics.get(q.get("topic", "no topic"), 0) + 1
+    record.add("learn", name, kept=digest(kept), total=len(kept), misses_by_topic=topics)
+    return kept, topics
+
+
+def recheck(record, kept, answers):
+    """These questions are no longer secret. Passing means old mistakes are fixed, not that the system is good."""
+    record.verify()
+    last = next((e for e in reversed(record.entries()) if e["step"] == "learn"), None)
+    if not last or last["kept"] != digest(kept):
+        raise Refused("the kept misses don't match the record")
+    if not kept:
+        raise Refused("there are no kept misses to check")
+    r = mark({"questions": list(kept.values())}, answers)
+    return {"checked": r["questions"], "fixed": r["right"], "still_missed": sorted(set(kept) - set(r["right_ids"]))}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--record", default="record.jsonl")
@@ -164,9 +203,14 @@ def main(argv=None):
     s = sub.add_parser("score")
     s.add_argument("round", type=Path)
     s.add_argument("answers", type=Path, nargs="+")
+    k = sub.add_parser("learn")
+    k.add_argument("round", type=Path)
+    k.add_argument("answers", type=Path, nargs="+")
+    sub.add_parser("recheck").add_argument("answers", type=Path, nargs="?")
     sub.add_parser("verify")
     a = ap.parse_args(argv)
     rec = Record(a.record)
+    store = rec.path.with_name(rec.path.stem + "-misses.json")
 
     def read(path):
         return json.loads(path.read_text(encoding="utf-8"))
@@ -183,6 +227,21 @@ def main(argv=None):
             if len(a.answers) > 2 or len({x.stem for x in a.answers}) != len(a.answers):
                 raise Refused("give one or two answer files with different names")
             print(json.dumps(score(rec, read(a.round), {x.stem: read(x) for x in a.answers}), indent=1))
+        elif a.cmd == "learn":
+            kept, topics = learn(rec, read(a.round), {x.stem: read(x) for x in a.answers}, read(store) if store.exists() else {})
+            store.write_text(json.dumps(kept, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(json.dumps({"kept": len(kept), "misses_by_topic": topics}, indent=1))
+        elif a.cmd == "recheck":
+            kept = read(store) if store.exists() else {}
+            if a.answers:
+                out = recheck(rec, kept, read(a.answers))
+                print(json.dumps(out, indent=1))
+                return 1 if out["still_missed"] else 0
+            if not kept:
+                raise Refused("there are no kept misses yet")
+            sheet = store.with_name(store.stem + "-questions.json")
+            sheet.write_text(json.dumps([{x: v for x, v in q.items() if x not in ("answer", "missed_by")} for q in kept.values()], indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(f"Give the new version this file: {sheet}")
         else:
             rec.verify()
             print(f"The record is intact: {len(rec.entries())} entries.")

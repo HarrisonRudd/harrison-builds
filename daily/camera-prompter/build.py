@@ -5,8 +5,7 @@ Usage:
     python build.py <script.md|.txt|.pdf> [--out <page.html>] [--open]
 
 The output is a single offline HTML file written next to the script by default
-(<stem>_prompter.html). Standard library only; a PDF input needs pypdf, or drag
-the PDF onto prompter.html instead.
+(<stem>_prompter.html). Standard library only; a PDF input needs pypdf.
 """
 import argparse
 import json
@@ -24,8 +23,8 @@ def read_script(path: pathlib.Path):
         try:
             from pypdf import PdfReader
         except ImportError:
-            sys.exit("Reading a PDF here needs pypdf (pip install pypdf). "
-                     "Or open prompter.html and drag the PDF onto it.")
+            sys.exit("Reading a PDF needs pypdf (pip install pypdf). "
+                     "Or save the script as text.")
         text = "\n\n".join((page.extract_text() or "") for page in PdfReader(str(path)).pages)
         return text, "pdf"
     text = path.read_text(encoding="utf-8")
@@ -96,7 +95,7 @@ def main():
     if MARKER not in template:
         sys.exit("prompter.html is missing its preload slot.")
     payload = json.dumps({"name": src.name, "kind": kind, "text": text}, ensure_ascii=False)
-    payload = payload.replace("</", "<\\/").replace("<!--", "<\\!--")
+    payload = payload.replace("<", "\\u003c")      # nothing in a script can end or comment out the page
     page = template.replace(MARKER, MARKER.replace("null", payload))
 
     out = (a.out.expanduser().resolve() if a.out else src.with_name(src.stem + "_prompter.html"))

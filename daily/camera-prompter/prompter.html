@@ -156,10 +156,10 @@ body.compact.ready:not(.showbar) #bar{display:none}
     <h1>Camera <i>prompter</i></h1>
     <p class="sub">A small prompter that sits under your camera.</p>
     <div id="drop" tabindex="0">
-      <strong>Drop a script or PDF here</strong>
-      <span>or click to choose a file (.md, .txt, .pdf)</span>
+      <strong>Drop a script here</strong>
+      <span>or click to choose a file (.md, .txt)</span>
     </div>
-    <input id="file" type="file" accept=".md,.markdown,.txt,.pdf,text/markdown,text/plain,application/pdf" hidden>
+    <input id="file" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
     <textarea id="paste" placeholder="Or paste a script here"></textarea>
     <div class="row">
       <button id="usePaste">Use pasted text</button>
@@ -834,55 +834,11 @@ function loadDoc(doc, keepPlace) {
 async function readFile(f) {
   const name = f.name || 'script';
   if (/\.pdf$/i.test(name) || f.type === 'application/pdf') {
-    toast('Reading the PDF…');
-    try { const text = await pdfText(await f.arrayBuffer()); loadDoc({ name, kind: 'pdf', text }); }
-    catch (e) { toast(e.message || 'Could not read that PDF.'); }
+    toast('For a PDF, run build.py on it, or save it as text.');
     return;
   }
   const text = await f.text();
   loadDoc({ name, kind: /\.(md|markdown)$/i.test(name) ? 'md' : 'txt', text });
-}
-let pdfLib = null;
-function loadPdfJs() {
-  if (pdfLib) return Promise.resolve(pdfLib);
-  return new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-    s.onload = () => { pdfLib = window.pdfjsLib; pdfLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; res(pdfLib); };
-    s.onerror = () => rej(new Error('Could not load the PDF reader. Check the connection, or open the Markdown version instead.'));
-    document.head.appendChild(s);
-  });
-}
-async function pdfText(buf) {
-  const lib = await loadPdfJs();
-  const pdf = await lib.getDocument({ data: buf }).promise;
-  const pages = [];
-  for (let p = 1; p <= pdf.numPages; p++) {
-    const page = await pdf.getPage(p), tc = await page.getTextContent();
-    const lines = [];
-    for (const it of tc.items) {
-      if (!it.str || !it.str.trim()) continue;
-      const y = it.transform[5], x = it.transform[4], h = it.height || Math.abs(it.transform[3]) || 10;
-      let ln = lines.find(l => Math.abs(l.y - y) < h * 0.5);
-      if (!ln) { ln = { y, h, parts: [] }; lines.push(ln); }
-      ln.parts.push({ x, w: it.width || 0, s: it.str }); ln.h = Math.max(ln.h, h);
-    }
-    lines.sort((a, b) => b.y - a.y);
-    const out = []; let prevY = null, prevH = 0;
-    for (const ln of lines) {
-      ln.parts.sort((a, b) => a.x - b.x);
-      let s = '', end = null;
-      for (const pt of ln.parts) { if (end != null && pt.x > end + ln.h * 0.15 && !/\s$/.test(s)) s += ' '; s += pt.s; end = pt.x + pt.w; }
-      s = s.replace(/\s+/g, ' ').trim();
-      if (prevY != null && prevY - ln.y > Math.max(prevH, ln.h) * 1.7) out.push('');
-      out.push(s); prevY = ln.y; prevH = ln.h;
-    }
-    pages.push(out);
-  }
-  const count = {};
-  pages.forEach(pg => new Set(pg).forEach(l => { if (l) count[l] = (count[l] || 0) + 1; }));
-  const rep = l => pages.length > 2 && count[l] > pages.length / 2;
-  return pages.map(pg => pg.filter(l => !rep(l) && !/^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(l)).join('\n')).join('\n\n');
 }
 
 const drop = $('#drop'), fileIn = $('#file');

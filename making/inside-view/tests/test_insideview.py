@@ -101,7 +101,7 @@ class Order(unittest.TestCase):
 class LedgerTests(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp(prefix="insideview-ledger-"))
-        (self.d / "src.md").write_text("alpha line\nthe focus is 400 mm here\nradius 15 mm\n", encoding="utf-8")
+        (self.d / "src.md").write_text("alpha line\nthe focus is 400 mm here\nradius 15 mm\ndiameter 30 mm\n", encoding="utf-8")
 
     def tearDown(self):
         shutil.rmtree(self.d, ignore_errors=True)
@@ -124,12 +124,22 @@ class LedgerTests(unittest.TestCase):
 
     def test_derived_recomputes_and_checks(self):
         src = {"file": "src.md", "line": 3, "quote": "radius 15 mm"}
-        ok = self._ledger([{"id": "d", "value": 30, "status": "FACT", "source": {"file": "src.md", "line": 3, "quote": "radius"}},
+        ok = self._ledger([{"id": "d", "value": 30, "status": "FACT", "source": {"file": "src.md", "line": 4, "quote": "diameter 30 mm"}},
                            {"id": "r", "status": "DERIVED", "formula": "d/2", "inputs": {"d": "d"}, "check": {"value": 15, "source": src}}])
         self.assertEqual(ok.verify(), [])
-        bad = self._ledger([{"id": "d", "value": 31, "status": "FACT", "source": {"file": "src.md", "line": 3, "quote": "radius"}},
+        bad = self._ledger([{"id": "d", "value": 31, "status": "FACT", "source": {"file": "src.md", "line": 4, "quote": "diameter 30 mm"}},
                             {"id": "r", "status": "DERIVED", "formula": "d/2", "inputs": {"d": "d"}, "check": {"value": 15, "source": src, "tolerance": 0.001}}])
         self.assertTrue(any("computed" in p for p in bad.verify()))
+
+    def test_number_must_be_in_the_quote(self):
+        def why(value, quote="focus is 400 mm", **kw):
+            return self._ledger([{"id": "f", "value": value, "status": "FACT", "source": {"file": "src.md", "line": 2, "quote": quote}, **kw}]).verify()
+        self.assertEqual(why(400), [])
+        self.assertIn("does not state 999", why(999)[0])
+        self.assertIn("does not state 40", why(40)[0])
+        self.assertEqual(why(4, value_exempt="the source writes it as a word"), [])
+        for text, value in (("about 1,655 records", 1655), ("10-30 mm", 30), ("at -80 C", -80), ("4.5%", 4.5)):
+            self.assertIsNone(Ledger._unstated({"value": value}, {"quote": text}), text)
 
     def test_derived_needs_check_or_reason(self):
         L = self._ledger([{"id": "d", "value": 30, "status": "FACT", "source": {"file": "src.md", "line": 3, "quote": "radius"}},
@@ -203,6 +213,16 @@ class SceneRules(unittest.TestCase):
         d = _tmp_scene(ledger_patch=tamper)
         try:
             self.assertTrue(any(p.startswith("ledger:") for p in build(d / "scene.json").problems))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_nothing_is_drawn_when_a_source_check_fails(self):
+        from insideview.export import run
+        d = _tmp_scene(ledger_patch=lambda lg: lg["claims"][0].update(value=999))
+        try:
+            with self.assertRaises(LedgerError):
+                run(d / "scene.json", d / "out")
+            self.assertFalse((d / "out").exists())
         finally:
             shutil.rmtree(d, ignore_errors=True)
 

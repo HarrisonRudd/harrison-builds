@@ -19,7 +19,7 @@
 ```
 
 - `root` is relative to the ledger file; every `source.file` is relative to it and may not leave it.
-- `quote` must appear on `line` (whitespace is normalised). Pick the line that states the number.
+- `quote` must appear on `line` (whitespace is normalised). The value must appear in it as a number. If the source spells it another way ("three"), add `value_exempt` with the reason.
 - `format` is a Python format string for the value (`"{:.1f}"`, `"×{:.1f}"`, `"{:,.0f}"`); `unit_sep` sets the
   space before the unit (use `""` for `%`).
 - DERIVED: `formula` is arithmetic over `inputs` (names to claim ids) with `sqrt`, `atan`, `tan`, `degrees`, `min`,

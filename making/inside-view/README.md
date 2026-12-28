@@ -21,5 +21,6 @@ Open `out/sieves.html`. The [file format](references/format.md) lists everything
 ## Limits
 
 - It needs Chrome, Chromium or Edge for the final check and for pictures. Set `INSIDEVIEW_CHROME` if it can't find one.
+- A video (`--formats html,mp4`) needs ffmpeg.
 - It draws simple solids. It isn't a CAD program.
 - A source line can itself be wrong. The tool proves where a number came from, not that it's true.

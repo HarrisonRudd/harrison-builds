@@ -77,6 +77,32 @@ class SealedTest(unittest.TestCase):
         with self.assertRaisesRegex(t.Refused, "q1"):
             t.score(self.rec, self.rnd, {"a": short})
 
+    def test_learning_keeps_misses_and_checks_the_next_version(self):
+        both = {"bluffer": read("bluffer.json"), "careful": read("careful.json")}
+        self.ready()
+        with self.assertRaisesRegex(t.Refused, "score this round first"):
+            t.learn(self.rec, self.rnd, both, {})
+        t.score(self.rec, self.rnd, both)
+        with self.assertRaisesRegex(t.Refused, "not the answers"):
+            t.learn(self.rec, self.rnd, {"bluffer": read("careful.json"), "careful": read("careful.json")}, {})
+        kept, topics = t.learn(self.rec, self.rnd, both, {})
+        self.assertEqual((sorted(kept), sum(topics.values())), (["example-1/q5", "example-1/q7", "example-1/q8"], 3))
+        good = {k: q["answer"] for k, q in kept.items()}
+        self.assertEqual(t.recheck(self.rec, kept, good)["still_missed"], [])
+        self.assertEqual(t.recheck(self.rec, kept, {**good, "example-1/q8": "A"})["still_missed"], ["example-1/q8"])
+        with self.assertRaisesRegex(t.Refused, "don't match"):
+            t.recheck(self.rec, {k: kept[k] for k in list(kept)[:2]}, good)
+
+    def test_a_renamed_round_is_caught(self):
+        self.ready()
+        with self.assertRaisesRegex(t.Refused, "earlier round: q1"):
+            t.seal(self.rec, {**self.rnd, "name": "example-2"})
+
+    def test_odd_line_breaks_in_a_plan(self):
+        t.seal(self.rec, self.rnd)
+        t.plan(self.rec, "example-1", "one\u2028two\u0085three")
+        self.assertEqual(len(self.rec.entries()), 2)
+
     def test_known_statistics(self):
         a, b = {"right_ids": list("abcdefgh")}, {"right_ids": []}
         self.assertEqual(t.compare(a, b)["p_value"], 0.0078)

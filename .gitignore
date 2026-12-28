@@ -10,3 +10,4 @@ record.jsonl
 *.mov
 *.wav
 *.app/
+*-misses.json

@@ -1,6 +1,7 @@
 """Inside view command line. Run from anywhere: python run.py <command> ...
 
-  build <scene.json> [--out DIR] [--formats html,svg,png,pdf,mp4] [--root DIR] [--fps 30]
+  build <scene.json> [--out DIR] [--formats html,svg,png,pdf] [--root DIR] [--fps 30]
+        add mp4 to --formats for a video; it needs ffmpeg
   check <scene.json> [--root DIR]        model, ledger and voice checks only (no browser, no files written)
   selftest [--browser]                   unit tests; --browser adds the headless Chrome tests
 """
@@ -18,7 +19,7 @@ def main(argv=None):
     b = sub.add_parser("build")
     b.add_argument("scene")
     b.add_argument("--out")
-    b.add_argument("--formats", default="html,svg,png,pdf,mp4")
+    b.add_argument("--formats", default="html,svg,png,pdf")
     b.add_argument("--root")
     b.add_argument("--fps", type=int, default=30)
     c = sub.add_parser("check")

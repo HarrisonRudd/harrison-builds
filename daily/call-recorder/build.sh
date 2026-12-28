@@ -16,7 +16,7 @@ if ! command -v swiftc >/dev/null 2>&1; then
 fi
 umask 077
 mkdir -p "$OUT"
-chmod 700 "$(dirname "$OUT")" 2>/dev/null || true  # ~/CallRecorder: folder names carry meeting names
+[ -n "$CALL_RECORDER_BIN" ] || chmod 700 "$HOME/CallRecorder" 2>/dev/null || true  # folder names carry meeting names
 TMP="$OUT/.call-recorder-build.$$"
 swiftc -O "$HERE/main.swift" -o "$TMP" \
   -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$HERE/Info.plist" 2>&1 | grep -E "error" || true

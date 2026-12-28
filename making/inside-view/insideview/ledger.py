@@ -179,6 +179,17 @@ class Ledger:
             return any(self.is_open(v) for v in c.get("inputs", {}).values())
         return False
 
+    @staticmethod
+    def _unstated(claim, source):
+        """Why the quote does not state the value, or None. Text values and explained exemptions are left to the reader."""
+        v = claim.get("value")
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or str(claim.get("value_exempt", "")).strip():
+            return None
+        said = [float(n.replace(",", "").replace("\u2212", "-")) for n in re.findall(r"(?<![\w.])[-\u2212]?\d[\d,]*(?:\.\d+)?|(?<=\d-)\d+(?:\.\d+)?", source.get("quote", ""))]
+        if any(abs(n - v) <= 1e-9 * max(1.0, abs(v)) for n in said):
+            return None
+        return f"the quote does not state {v:g}; quote the number, or add value_exempt with the reason"
+
     def verify(self) -> list:
         """Every problem with the ledger: bad sources, failed recomputes, unknown statuses."""
         problems = []
@@ -191,6 +202,8 @@ class Ledger:
                 if "value" not in c:
                     problems.append(f"{cid}: no value")
                 why = check_source(c.get("source"), self.root)
+                if not why and st == "FACT":
+                    why = self._unstated(c, c["source"])
                 if why:
                     problems.append(f"{cid}: {why}")
             if st == "DERIVED":
@@ -213,7 +226,7 @@ class Ledger:
                         problems.append(f"{cid}: DERIVED needs a check against a stated value, or check_exempt "
                                         "with the reason no source states one")
                     continue
-                why = check_source(chk.get("source"), self.root)
+                why = check_source(chk.get("source"), self.root) or self._unstated(chk, chk["source"])
                 if why:
                     problems.append(f"{cid} check: {why}")
                 tol = float(chk.get("tolerance", 0.01))
